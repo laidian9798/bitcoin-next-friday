@@ -28,6 +28,12 @@ function validate(sentence: string): void {
   if (length < 1 || length > 160) {
     throw new Error(`sentence must be 1-160 characters, got ${length}`);
   }
+  // UTF-8 byte length must stay within the same budget, so multibyte
+  // characters cannot sneak a longer entry past the character check.
+  const byteLength = Buffer.byteLength(sentence, "utf8");
+  if (byteLength < 1 || byteLength > 160) {
+    throw new Error(`sentence must be 1-160 UTF-8 bytes, got ${byteLength}`);
+  }
   if (sentence.includes("\n") || sentence.includes("\r")) {
     throw new Error("sentence must be a single line");
   }
@@ -36,6 +42,20 @@ function validate(sentence: string): void {
   }
   if (!sentence.endsWith(".")) {
     throw new Error("sentence must end with a period");
+  }
+  // Exactly one exact price: a dollar amount with a thousands separator
+  // (e.g. $43,200). Compact magnitudes like $463M are context, not a
+  // second price call, so they must not match this pattern.
+  const exactPrices = sentence.match(/\$\d{1,3}(?:,\d{3})+(?![\d,])/g) ?? [];
+  if (exactPrices.length !== 1) {
+    throw new Error(
+      `sentence must contain exactly one exact price, got ${exactPrices.length}`,
+    );
+  }
+  // No range hedges: reject "$x-$y" / "$x - $y" style price ranges so
+  // the call stays a single, falsifiable number.
+  if (/\$[\d,]+(?:\.\d+)?\s*[-–—]\s*\$?[\d,]+/.test(sentence)) {
+    throw new Error("sentence must not contain a price range");
   }
 }
 
